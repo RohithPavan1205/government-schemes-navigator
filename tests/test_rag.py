@@ -214,6 +214,70 @@ class RagRetrievalTests(unittest.TestCase):
         )
         tavily.assert_not_called()
 
+    def test_plural_application_followup_covers_relevant_schemes_from_history(self):
+        resolved_question = (
+            "How to apply and what documents are required for all relevant "
+            "schemes: Mahatma Jyothiba Phule Overseas Vidya Nidhi, "
+            "Post-Matric Scholarship, and Chief Minister's Overseas Scholarship?"
+        )
+        history = [
+            {
+                "role": "user",
+                "content": (
+                    "Tell me about all the schemes Telangana government "
+                    "provides for college students."
+                ),
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "1. Mahatma Jyothiba Phule Overseas Vidya Nidhi. "
+                    "2. Post-Matric Scholarship. "
+                    "3. Chief Minister's Overseas Scholarship. "
+                    "Pre-Matric Scholarship is not college-level."
+                ),
+            },
+        ]
+        result, store, llm, tavily = self.run_question(
+            "How to apply and what documents are required?",
+            [
+                (make_document("Application details for scheme one.", "one.pdf"), 0.6),
+                (make_document("Documents for scheme two.", "two.pdf"), 0.7),
+                (make_document("Application details for scheme three.", "three.pdf"), 0.8),
+            ],
+            history=history,
+            resolver_response=f"QUESTION: {resolved_question}",
+            web_response={
+                "results": [
+                    {
+                        "title": "Official Telangana scholarship portal",
+                        "url": "https://telangana.gov.in/scholarships",
+                        "raw_content": "Official portal information for applicants.",
+                    }
+                ]
+            },
+            answer="Application guidance for each scheme [PDF 1] [WEB 1].",
+        )
+
+        self.assertIn("[PDF 1]", result[0])
+        self.assertIn("[WEB 1]", result[0])
+        self.assertEqual(
+            [source["source_type"] for source in result[1]],
+            ["pdf", "pdf", "pdf", "web"],
+        )
+        store.similarity_search_with_score.assert_called_once_with(
+            resolved_question,
+            k=3,
+        )
+        self.assertEqual(
+            tavily.return_value.search.call_args.args[0],
+            resolved_question,
+        )
+        self.assertIn(
+            "group the requested details under each relevant",
+            llm.calls[1]["messages"][0]["content"],
+        )
+
     def test_request_for_all_schemes_triggers_web_search_with_relevant_pdf(self):
         question = (
             "Tell me about all the schemes Telangana government provides "

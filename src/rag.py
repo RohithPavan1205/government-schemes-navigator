@@ -90,9 +90,14 @@ QUESTION: <one standalone question preserving the user's intent>
 When the conversation identifies the subject as an Indian government scheme,
 include the scheme name and the word "scheme" in the rewritten question.
 For a follow-up about applying, documents, eligibility, or benefits, use the
-scheme in the immediately preceding assistant response when it is unambiguous.
-If that response discussed multiple schemes without identifying one, ask which
-scheme the user means.
+schemes in the immediately preceding assistant response. If the latest
+question requests application or document details without naming a scheme,
+rewrite it to request those details for every scheme the previous answer
+presented as relevant. Exclude schemes explicitly marked as outside the
+requested group, and include the scheme names and the phrase "all relevant
+schemes" in the rewritten question. Ask for clarification only when a
+singular reference is ambiguous or the conversation does not identify a
+relevant scheme.
 """
 SYSTEM_PROMPT = """
 You are Government Schemes Navigator. Answer only questions about Indian
@@ -118,6 +123,9 @@ provided. Distinguish confirmed information from information that may be
 outdated or uncertain. If the references do not establish an answer, say that
 it could not be verified. Do not treat search snippets as evidence; only the
 full-text web content supplied here is evidence.
+Prefer official government sources for scheme rules. Clearly label third-party
+web sources as secondary and do not present their claims as confirmed official
+criteria.
 
 Keep the answer practical, concise, and easy to understand. Use conversation
 history only to resolve follow-up references, not as evidence, and avoid
@@ -127,6 +135,9 @@ tables, HTML, filler, and repeating the full prior answer. Cover eligibility,
 benefits, documents, and application procedure only where retrieved sources
 support them. Do not say that details are absent from PDFs if web references
 provide them; describe which source supports each claim.
+For multi-scheme follow-ups, group the requested details under each relevant
+scheme name. Do not ask the user to choose one when their follow-up applies to
+all relevant schemes from the preceding answer.
 
 For requests for all, other, or additional schemes, combine the indexed PDFs
 with available web references. A short retrieval result is not proof that no
