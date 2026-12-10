@@ -17,17 +17,25 @@ def make_document(text: str, filename: str = "scheme.pdf"):
 
 
 class FakeLLM:
-    def __init__(self, answer: str = "Test answer"):
+    def __init__(
+        self,
+        answer: str = "Test answer",
+        responses: list[str] | None = None,
+    ):
         self.messages = None
         self.answer = answer
+        self.responses = list(responses or [])
+        self.calls = []
         self.chat = SimpleNamespace(completions=self)
 
     def create(self, **kwargs):
         self.messages = kwargs["messages"]
+        self.calls.append(kwargs)
+        answer = self.responses.pop(0) if self.responses else self.answer
         return SimpleNamespace(
             choices=[
                 SimpleNamespace(
-                    message=SimpleNamespace(content=self.answer),
+                    message=SimpleNamespace(content=answer),
                 )
             ]
         )
@@ -41,10 +49,14 @@ class RagRetrievalTests(unittest.TestCase):
         web_response: dict | None = None,
         history: list[dict[str, str]] | None = None,
         answer: str = "Test answer",
+        resolver_response: str | None = None,
     ):
         store = Mock()
         store.similarity_search_with_score.return_value = local_pairs
-        llm = FakeLLM(answer)
+        llm = FakeLLM(
+            answer,
+            responses=[resolver_response] if resolver_response else None,
+        )
         tavily = Mock()
         tavily.return_value.search.return_value = web_response or {"results": []}
 
@@ -63,16 +75,128 @@ class RagRetrievalTests(unittest.TestCase):
             "what about age?",
             [(make_document("APY account entry ages are documented."), 0.65)],
             history=[{"role": "user", "content": "Atal Pension Yojana"}],
+            resolver_response=(
+                "QUESTION: Tell me about Atal Pension Yojana age requirements."
+            ),
         )
 
         answer, sources = result
         self.assertEqual(answer, "Test answer")
         self.assertEqual([source["source_type"] for source in sources], ["pdf"])
         store.similarity_search_with_score.assert_called_once_with(
-            "Atal Pension Yojana what about age?",
+            "Tell me about Atal Pension Yojana age requirements.",
             k=3,
         )
         tavily.assert_not_called()
+
+    def test_followup_resolves_scheme_before_scope_and_retrieval(self):
+        resolved_question = (
+            "Tell me more about the Jagananna Amma Vodi government scheme."
+        )
+        history = [
+            {
+                "role": "user",
+                "content": "List the government schemes in Andhra Pradesh for students.",
+            },
+            {
+                "role": "assistant",
+                "content": "Jagananna Amma Vodi is one of the schemes.",
+            },
+        ]
+        result, store, llm, tavily = self.run_question(
+            "Could you please tell me more details about Jagananna Amma Vodi?",
+            [(make_document("Eligibility, benefits and application details."), 0.6)],
+            history=history,
+            resolver_response=f"QUESTION: {resolved_question}",
+            answer="Supported scheme details [PDF 1].",
+        )
+
+        answer, sources = result
+        self.assertIn("[PDF 1]", answer)
+        self.assertEqual([source["source_type"] for source in sources], ["pdf"])
+        store.similarity_search_with_score.assert_called_once_with(
+            resolved_question,
+            k=3,
+        )
+        self.assertEqual(len(llm.calls), 2)
+        self.assertIn(
+            "Jagananna Amma Vodi",
+            llm.calls[0]["messages"][1]["content"],
+        )
+        self.assertIn(
+            f"Current question: {resolved_question}",
+            llm.calls[1]["messages"][1]["content"],
+        )
+        tavily.assert_not_called()
+
+    def test_pronoun_followup_uses_scheme_from_recent_conversation(self):
+        resolved_question = (
+            "Tell me more about the Atal Pension Yojana government scheme."
+        )
+        history = [
+            {"role": "user", "content": "Tell me about Atal Pension Yojana."},
+            {
+                "role": "assistant",
+                "content": "Atal Pension Yojana is a government pension scheme.",
+            },
+        ]
+        result, store, llm, tavily = self.run_question(
+            "Could you tell me more about it?",
+            [(make_document("Unrelated indexed content."), 1.4)],
+            history=history,
+            resolver_response=f"QUESTION: {resolved_question}",
+            web_response={
+                "results": [
+                    {
+                        "title": "Official APY information",
+                        "url": "https://pfrda.org.in/apy",
+                        "raw_content": "Verified APY scheme details.",
+                    }
+                ]
+            },
+        )
+
+        self.assertEqual(result[0], "Test answer")
+        self.assertEqual(
+            [source["source_type"] for source in result[1]],
+            ["web"],
+        )
+        store.similarity_search_with_score.assert_called_once_with(
+            resolved_question,
+            k=3,
+        )
+        tavily.return_value.search.assert_called_once()
+        self.assertEqual(
+            tavily.return_value.search.call_args.args[0],
+            resolved_question,
+        )
+        self.assertIn("Verified APY scheme details.", llm.messages[1]["content"])
+
+    def test_ambiguous_followup_asks_for_clarification_before_retrieval(self):
+        store = Mock()
+        llm = FakeLLM(responses=["CLARIFY: Which scheme do you mean?"])
+        history = [
+            {"role": "user", "content": "List schemes for students."},
+            {
+                "role": "assistant",
+                "content": "The list included Amma Vodi and a scholarship scheme.",
+            },
+        ]
+
+        with (
+            patch.object(rag, "load_vector_store", return_value=store) as loader,
+            patch.object(rag, "get_llm", return_value=llm),
+        ):
+            answer, sources = rag.ask_question(
+                "Could you tell me more about it?",
+                history=history,
+            )
+
+        self.assertEqual(answer, "Which scheme do you mean?")
+        self.assertEqual(sources, [])
+        loader.assert_not_called()
+        store.similarity_search_with_score.assert_not_called()
+        self.assertEqual(len(llm.calls), 1)
 
     def test_weak_local_results_trigger_web_only_and_ignore_snippets(self):
         result, _, llm, tavily = self.run_question(
@@ -115,6 +239,7 @@ class RagRetrievalTests(unittest.TestCase):
         self.assertNotIn("Search snippet only", llm.messages[1]["content"])
         self.assertIn("Official retrieved page text", llm.messages[1]["content"])
         self.assertIn("Retrieved page text with the deadline", llm.messages[1]["content"])
+        self.assertEqual(len(llm.calls), 1)
         tavily.return_value.search.assert_called_once()
         self.assertEqual(
             tavily.return_value.search.call_args.kwargs["include_domains_mode"],
