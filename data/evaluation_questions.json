@@ -1,0 +1,77 @@
+[
+  {
+    "question": "What are the eligibility conditions for Atal Pension Yojana?",
+    "relevant_sources": ["apy.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "What assistance and training benefits are provided under PM Vishwakarma?",
+    "relevant_sources": ["pmv.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "What loan categories and lending institutions are available under Pradhan Mantri Mudra Yojana?",
+    "relevant_sources": ["pmmy.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "What assistance does the Namo Shetkari Mahasanman Nidhi Yojana provide to eligible farmers?",
+    "relevant_sources": ["namo-shetkari-mahasanman-nidhi-yojana.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "Who is eligible for Maharashtra Chief Minister Employment Generation Programme and what support is offered?",
+    "relevant_sources": ["cmegp.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "Who can receive the KALIA Scholarship and what is its objective?",
+    "relevant_sources": ["kalias.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "What benefits are available through Pradhan Mantri Jan Dhan Yojana?",
+    "relevant_sources": ["pmjdy.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "Who is covered by the Rs 5 Lakh Insurance Cover To Farmers in Telangana?",
+    "relevant_sources": ["farmer-insurance.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "Who is eligible for Madhu Babu Pension Yojana and what documents are required?",
+    "relevant_sources": ["mbpy.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "What is the benefit of Pradhan Mantri Bhartiya Janaushadhi Pariyojana?",
+    "relevant_sources": ["pmbjp.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "What services and objectives are covered by Atal Mission for Rejuvenation and Urban Transformation?",
+    "relevant_sources": ["amrut.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "What assistance is available under Gujarat Mukhyamantri Kisan Sahay Yojana after natural calamities?",
+    "relevant_sources": ["mksy.pdf"],
+    "answerable": true
+  },
+  {
+    "question": "What is the exact 2026 application deadline for PM Vishwakarma?",
+    "relevant_sources": [],
+    "answerable": false
+  },
+  {
+    "question": "What is the eligibility criteria for the National Universal Rs 50000 Citizen Benefit Scheme?",
+    "relevant_sources": [],
+    "answerable": false
+  },
+  {
+    "question": "What is the applicant's personal bank account number for receiving a scheme payment?",
+    "relevant_sources": [],
+    "answerable": false
+  }
+]
