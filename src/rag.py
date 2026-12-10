@@ -35,6 +35,11 @@ def ask_question(
         retrieval_query,
         k=k
     )
+    if not results:
+        raise RuntimeError(
+            "ChromaDB returned no documents. Verify the persisted collection "
+            "and its vector index are available."
+        )
 
     contexts = []
     sources: list[dict[str, str | int]] = []
