@@ -9,16 +9,19 @@ state-specific.
 
 Government Schemes Navigator is a retrieval-augmented question-answering
 application over a local collection of Indian government scheme PDFs. It
-retrieves relevant passages before asking an LLM to answer, and displays the
-retrieved PDF filename and page as separate source references.
+retrieves relevant passages first and searches the web for current or
+insufficiently covered information, then displays PDF and web sources
+separately.
 
 ## Features
 
 - Search a persistent ChromaDB collection using semantic similarity.
+- Search the web selectively for current details or when local PDF results
+  are insufficient, prioritizing official Indian government sources.
 - Answer questions with Groq's OpenAI-compatible API and
   `openai/gpt-oss-20b`.
-- Show retrieved PDF filenames and page numbers in the terminal or Streamlit
-  chat.
+- Show PDF filenames and page numbers alongside clickable web citations in
+  the Streamlit chat.
 - Keep chat history and use recent turns to resolve follow-up questions.
 - Instruct the model to acknowledge missing information, surface conflicts,
   and avoid generalizing regional schemes.
@@ -49,10 +52,11 @@ src/embedding.py -- all-MiniLM-L6-v2, normalized 384-dimensional vectors
 chroma_db/ -- persistent collection: government_schemes
        |
        v
-src/rag.py -- top-3 semantic retrieval, grounded prompt, Groq answer
+src/rag.py -- local-first retrieval, selective Tavily search, grounded Groq answer
        |
        +--> app.py (Streamlit chat)
        +--> src/main.py (terminal chat)
+       +--> Tavily (selective web search)
 ```
 
 Ingestion and indexing are separate from application startup. Both chat
@@ -66,6 +70,7 @@ recreate chunks, or regenerate embeddings.
 - LangChain document and text-splitting utilities
 - Sentence Transformers (`sentence-transformers/all-MiniLM-L6-v2`)
 - ChromaDB with local persistent storage
+- Tavily web search for current or insufficiently covered information
 - Groq API through the OpenAI Python client
 - Streamlit
 
@@ -95,14 +100,18 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Set the Groq API key in the process environment or in a local `.env` file:
+Set both API keys in the process environment or in a local `.env` file:
 
 ```text
 GROQ_API_KEY=your_groq_api_key
+TAVILY_API_KEY=your_tavily_api_key
 ```
 
-`.env.example` documents the variable. If you already have a `.env` file, edit
-it in place; do not overwrite it with the example file.
+`.env.example` documents the variable names. Tavily is used only for current
+questions or when local PDF results are insufficient. For Streamlit Community
+Cloud, add `GROQ_API_KEY` and `TAVILY_API_KEY` to the app's Secrets settings.
+If you already have a `.env` file, edit it in place; do not overwrite it with
+the example file.
 
 Run the Streamlit chat:
 

@@ -43,21 +43,41 @@ if "messages" not in st.session_state:
     st.session_state.messages = []
 
 
-def show_sources(sources: list[dict[str, str | int]]) -> None:
+def show_sources(sources: list[dict[str, str | int | bool]]) -> None:
     if not sources:
         return
 
-    seen_sources = set()
+    pdf_sources = [
+        source for source in sources if source.get("source_type", "pdf") == "pdf"
+    ]
+    web_sources = [
+        source for source in sources if source.get("source_type") == "web"
+    ]
     with st.expander("Sources"):
-        for source in sources:
-            identity = (source["filename"], source["page"])
-            if identity in seen_sources:
-                continue
-            seen_sources.add(identity)
-            st.markdown(
-                f"[Context {source['context_id']}] "
-                f"**{source['filename']}** — page {source['page']}"
-            )
+        if pdf_sources:
+            st.markdown("**PDF sources**")
+            seen_sources = set()
+            for source in pdf_sources:
+                identity = (source["filename"], source["page"])
+                if identity in seen_sources:
+                    continue
+                seen_sources.add(identity)
+                st.write(
+                    f"[PDF {source['context_id']}] "
+                    f"{source['filename']} — page {source['page']}"
+                )
+
+        if web_sources:
+            st.markdown("**Web sources**")
+            for source in web_sources:
+                st.link_button(
+                    f"[WEB {source['context_id']}] {source['title']}",
+                    str(source["url"]),
+                )
+                if source.get("published_date"):
+                    st.caption(f"Published: {source['published_date']}")
+                if source["official"]:
+                    st.caption("Official government source")
 
 
 for message in st.session_state.messages:

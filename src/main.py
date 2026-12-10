@@ -30,10 +30,18 @@ def main():
         print(answer)
         print("\nSources:\n")
         for source in sources:
-            print(
-                f"[Context {source['context_id']}] "
-                f"{source['filename']} - Page {source['page']}"
-            )
+            if source.get("source_type", "pdf") == "pdf":
+                print(
+                    f"[PDF {source['context_id']}] "
+                    f"{source['filename']} - Page {source['page']}"
+                )
+            else:
+                print(
+                    f"[WEB {source['context_id']}] "
+                    f"{source['title']} - {source['url']}"
+                )
+                if source.get("published_date"):
+                    print(f"Published: {source['published_date']}")
 
 
 if __name__ == "__main__":
