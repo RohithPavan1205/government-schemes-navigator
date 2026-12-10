@@ -8,7 +8,6 @@ __pycache__/
 .pytest_cache/
 .streamlit/secrets.toml
 .DS_Store
-chroma_db/
 data/cleaned/
 data/processed/
 data/text_data/
