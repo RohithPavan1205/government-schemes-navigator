@@ -62,6 +62,11 @@ TIME_SENSITIVE_PATTERN = re.compile(
     r"updated?|recently|ongoing|newly launched|now|20\d{2})\b",
     re.IGNORECASE,
 )
+BROAD_SCHEME_REQUEST_PATTERN = re.compile(
+    r"\b(?:all|every|complete|full|other|additional)\b.{0,80}"
+    r"\b(?:schemes?|yojanas?|scholarships?|programmes?|programs?)\b",
+    re.IGNORECASE,
+)
 FOLLOW_UP_PATTERN = re.compile(
     r"(?:^\s*(?:and\b|also\b|what about\b|how about\b|is it\b|does it\b|"
     r"can i\b|am i\b|would i\b|would it\b|will i\b|will it\b|do i\b|"
@@ -69,6 +74,8 @@ FOLLOW_UP_PATTERN = re.compile(
     r"what documents\b|which documents\b|age\b|deadline\b|amount\b)|"
     r"\b(?:tell me more|tell me about (?:it|that|this)|more details|"
     r"more information|explain|elaborate|what does (?:it|that|this) mean|"
+    r"how to apply|how do i apply|how can i apply|application process|"
+    r"application procedure|documents required|required documents|"
     r"it|that|this|they|them|these|those|there|its|their)\b)",
     re.IGNORECASE,
 )
@@ -82,6 +89,10 @@ Otherwise return exactly:
 QUESTION: <one standalone question preserving the user's intent>
 When the conversation identifies the subject as an Indian government scheme,
 include the scheme name and the word "scheme" in the rewritten question.
+For a follow-up about applying, documents, eligibility, or benefits, use the
+scheme in the immediately preceding assistant response when it is unambiguous.
+If that response discussed multiple schemes without identifying one, ask which
+scheme the user means.
 """
 SYSTEM_PROMPT = """
 You are Government Schemes Navigator. Answer only questions about Indian
@@ -110,10 +121,19 @@ full-text web content supplied here is evidence.
 
 Keep the answer practical, concise, and easy to understand. Use conversation
 history only to resolve follow-up references, not as evidence, and avoid
-repeating information already given. For requests for more details, cover
-eligibility, benefits, documents, and application procedure only where the
-retrieved references support them; omit unsupported details rather than
-guessing.
+repeating information already given. Answer the user's specific question
+directly. For scheme details, use clear Markdown headings and bullets; avoid
+tables, HTML, filler, and repeating the full prior answer. Cover eligibility,
+benefits, documents, and application procedure only where retrieved sources
+support them. Do not say that details are absent from PDFs if web references
+provide them; describe which source supports each claim.
+
+For requests for all, other, or additional schemes, combine the indexed PDFs
+with available web references. A short retrieval result is not proof that no
+other schemes exist. Do not claim a list is complete unless an official source
+explicitly establishes that; otherwise say the results may not be exhaustive.
+Do not claim a detail is absent from the source corpus merely because it was
+not present in the retrieved excerpts.
 """
 
 
@@ -282,7 +302,9 @@ def ask_question(
         [document for document, _ in local_pairs] if local_is_relevant else []
     )
     should_search_web = (
-        _is_time_sensitive(resolved_question) or not local_is_relevant
+        _is_time_sensitive(resolved_question)
+        or BROAD_SCHEME_REQUEST_PATTERN.search(resolved_question) is not None
+        or not local_is_relevant
     )
     web_results = _search_web(resolved_question) if should_search_web else []
 
@@ -337,9 +359,9 @@ def ask_question(
     search_note = ""
     if should_search_web and not web_results:
         search_note = (
-            "\nThe web search did not return usable full-text pages. "
-            "Do not present PDF details as current; say current details "
-            "could not be verified."
+            "\nThe web search returned no usable full-text pages. Use the "
+            "available PDF evidence only, and state when current details or "
+            "complete coverage could not be verified."
         )
 
     client = get_llm()

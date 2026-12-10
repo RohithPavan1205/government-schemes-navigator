@@ -172,6 +172,84 @@ class RagRetrievalTests(unittest.TestCase):
         )
         self.assertIn("Verified APY scheme details.", llm.messages[1]["content"])
 
+    def test_application_and_documents_followup_resolves_prior_scheme(self):
+        resolved_question = (
+            "How to apply for the Mahatma Jyothiba Phule Overseas Vidya Nidhi "
+            "scheme, and which documents are required?"
+        )
+        history = [
+            {
+                "role": "user",
+                "content": "Tell me about schemes Telangana offers college students.",
+            },
+            {
+                "role": "assistant",
+                "content": "Mahatma Jyothiba Phule Overseas Vidya Nidhi is one scheme.",
+            },
+        ]
+        result, store, llm, tavily = self.run_question(
+            "How to apply and what documents are required?",
+            [
+                (
+                    make_document(
+                        "The source lists the application portal and required documents."
+                    ),
+                    0.6,
+                )
+            ],
+            history=history,
+            resolver_response=f"QUESTION: {resolved_question}",
+            answer="Apply through the documented portal [PDF 1].",
+        )
+
+        self.assertIn("[PDF 1]", result[0])
+        store.similarity_search_with_score.assert_called_once_with(
+            resolved_question,
+            k=3,
+        )
+        self.assertEqual(len(llm.calls), 2)
+        self.assertIn(
+            "application procedure",
+            llm.calls[1]["messages"][0]["content"],
+        )
+        tavily.assert_not_called()
+
+    def test_request_for_all_schemes_triggers_web_search_with_relevant_pdf(self):
+        question = (
+            "Tell me about all the schemes Telangana government provides "
+            "for college students."
+        )
+        result, store, llm, tavily = self.run_question(
+            question,
+            [(make_document("A Telangana college scholarship scheme."), 0.6)],
+            web_response={
+                "results": [
+                    {
+                        "title": "Telangana student schemes",
+                        "url": "https://telangana.gov.in/schemes",
+                        "raw_content": "The official page describes another scheme.",
+                    }
+                ]
+            },
+            answer="The sources describe these schemes [PDF 1] [WEB 1].",
+        )
+
+        self.assertEqual(
+            [source["source_type"] for source in result[1]],
+            ["pdf", "web"],
+        )
+        store.similarity_search_with_score.assert_called_once_with(
+            question,
+            k=3,
+        )
+        tavily.return_value.search.assert_called_once()
+        self.assertEqual(
+            tavily.return_value.search.call_args.args[0],
+            question,
+        )
+        self.assertIn("official page describes another scheme", llm.messages[1]["content"])
+        self.assertIn("Do not claim a list is complete", llm.messages[0]["content"])
+
     def test_ambiguous_followup_asks_for_clarification_before_retrieval(self):
         store = Mock()
         llm = FakeLLM(responses=["CLARIFY: Which scheme do you mean?"])
